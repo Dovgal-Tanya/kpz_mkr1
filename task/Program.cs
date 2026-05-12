@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections; 
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,9 +7,19 @@ namespace CompositePattern
 {
     public abstract class LightNode
     {
+        public string Render()
+        {
+            OnBeforeRender();
+            string html = GetHTML();
+            OnAfterRender();
+            return html;
+        }
 
-        public abstract string OuterHTML();
+        protected abstract string GetHTML();
         public abstract string InnerHTML();
+
+        protected virtual void OnBeforeRender() { }
+        protected virtual void OnAfterRender() { }
     }
 
     public class LightTextNode : LightNode
@@ -16,11 +27,16 @@ namespace CompositePattern
         private readonly string _text;
         public LightTextNode(string text) => _text = text;
 
-        public override string OuterHTML() => _text;
+        protected override string GetHTML() => _text;
         public override string InnerHTML() => _text;
+
+        protected override void OnAfterRender()
+        {
+            Console.WriteLine($"[Hook]: Текст '{_text}' успішно додано.");
+        }
     }
 
-    public class LightElementNode : LightNode
+    public class LightElementNode : LightNode, IEnumerable<LightNode>
     {
         private readonly string _tagName;
         private readonly string _displayType;
@@ -38,17 +54,35 @@ namespace CompositePattern
         public void AddClass(string className) => _cssClasses.Add(className);
         public void AddChild(LightNode node) => _children.Add(node);
 
+        public IEnumerator<LightNode> GetEnumerator()
+        {
+            foreach (var child in _children)
+            {
+                yield return child;
+
+                if (child is LightElementNode element)
+                {
+                    foreach (var grandchild in element)
+                    {
+                        yield return grandchild;
+                    }
+                }
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
         public override string InnerHTML()
         {
             StringBuilder sb = new StringBuilder();
             foreach (var child in _children)
             {
-                sb.Append(child.OuterHTML());
+                sb.Append(child.Render());
             }
             return sb.ToString();
         }
 
-        public override string OuterHTML()
+        protected override string GetHTML()
         {
             StringBuilder sb = new StringBuilder();
             string classes = _cssClasses.Count > 0 ? $" class=\"{string.Join(" ", _cssClasses)}\"" : "";
@@ -68,6 +102,11 @@ namespace CompositePattern
 
             return sb.ToString();
         }
+
+        protected override void OnBeforeRender()
+        {
+            Console.WriteLine($"[Hook]: Починаємо генерацію тега <{_tagName}>...");
+        }
     }
 
     class Program
@@ -80,7 +119,6 @@ namespace CompositePattern
             table.AddClass("table-dark");
 
             LightElementNode tr = new LightElementNode("tr", "block", false);
-
             LightElementNode th1 = new LightElementNode("th", "inline", false);
             th1.AddChild(new LightTextNode("Ім'я"));
 
@@ -91,23 +129,19 @@ namespace CompositePattern
             tr.AddChild(th2);
             table.AddChild(tr);
 
-            LightElementNode row = new LightElementNode("tr", "block", false);
-            LightElementNode td1 = new LightElementNode("td", "inline", false);
-            td1.AddChild(new LightTextNode("Тетяна"));
+            Console.WriteLine("ТЕСТ ШАБЛОННОГО МЕТОДУ");
+            string result = table.Render();
 
-            LightElementNode td2 = new LightElementNode("td", "inline", false);
-            td2.AddChild(new LightTextNode("Розробниця"));
+            Console.WriteLine("\nТЕСТ ІТЕРАТОРА (Рекурсивний перебір)");
+            int count = 0;
+            foreach (var node in table)
+            {
+                count++;
+                Console.WriteLine($"{count}. Знайдено вузол: {node.GetType().Name}");
+            }
 
-            row.AddChild(td1);
-            row.AddChild(td2);
-            table.AddChild(row);
-
-            Console.WriteLine("Тест мови LightHTML ");
-            Console.WriteLine("\n[InnerHTML таблиці]:");
-            Console.WriteLine(table.InnerHTML());
-
-            Console.WriteLine("\n[OuterHTML таблиці]:");
-            Console.WriteLine(table.OuterHTML());
+            Console.WriteLine("\n[ФІНАЛЬНИЙ HTML]:");
+            Console.WriteLine(result);
         }
     }
 }

@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections; 
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 
@@ -52,6 +52,10 @@ namespace CompositePattern
         }
 
         public void AddClass(string className) => _cssClasses.Add(className);
+
+        // --- НОВЕ ДЛЯ КОМАНДИ: Метод для видалення класу ---
+        public void RemoveClass(string className) => _cssClasses.Remove(className);
+
         public void AddChild(LightNode node) => _children.Add(node);
 
         public IEnumerator<LightNode> GetEnumerator()
@@ -59,13 +63,9 @@ namespace CompositePattern
             foreach (var child in _children)
             {
                 yield return child;
-
                 if (child is LightElementNode element)
                 {
-                    foreach (var grandchild in element)
-                    {
-                        yield return grandchild;
-                    }
+                    foreach (var grandchild in element) yield return grandchild;
                 }
             }
         }
@@ -109,19 +109,63 @@ namespace CompositePattern
         }
     }
 
+    // --- ПАТЕРН: КОМАНДА ---
+    public interface ICommand
+    {
+        void Execute();
+        void Undo();
+    }
+
+    public class AddClassCommand : ICommand
+    {
+        private readonly LightElementNode _node;
+        private readonly string _className;
+
+        public AddClassCommand(LightElementNode node, string className)
+        {
+            _node = node;
+            _className = className;
+        }
+
+        public void Execute() => _node.AddClass(_className);
+        public void Undo() => _node.RemoveClass(_className);
+    }
+
+    public class CommandInvoker
+    {
+        private readonly Stack<ICommand> _commands = new Stack<ICommand>();
+
+        public void Execute(ICommand command)
+        {
+            command.Execute();
+            _commands.Push(command);
+        }
+
+        public void Undo()
+        {
+            if (_commands.Count > 0) _commands.Pop().Undo();
+        }
+    }
+
     class Program
     {
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
 
+            // Створення структури (Твій початковий варіант)
             LightElementNode table = new LightElementNode("table", "block", false);
-            table.AddClass("table-dark");
+            CommandInvoker invoker = new CommandInvoker();
+
+            // 1. ТЕСТ КОМАНДИ
+            Console.WriteLine("=== ТЕСТ ПАТЕРНУ КОМАНДА ===");
+            var cmd = new AddClassCommand(table, "table-dark");
+            invoker.Execute(cmd);
+            Console.WriteLine("Клас 'table-dark' додано через команду.");
 
             LightElementNode tr = new LightElementNode("tr", "block", false);
             LightElementNode th1 = new LightElementNode("th", "inline", false);
             th1.AddChild(new LightTextNode("Ім'я"));
-
             LightElementNode th2 = new LightElementNode("th", "inline", false);
             th2.AddChild(new LightTextNode("Роль"));
 
@@ -129,16 +173,24 @@ namespace CompositePattern
             tr.AddChild(th2);
             table.AddChild(tr);
 
-            Console.WriteLine("ТЕСТ ШАБЛОННОГО МЕТОДУ");
+            // 2. ТЕСТ ШАБЛОННОГО МЕТОДУ
+            Console.WriteLine("\n=== ТЕСТ ШАБЛОННОГО МЕТОДУ (Рендеринг з хуками) ===");
             string result = table.Render();
 
-            Console.WriteLine("\nТЕСТ ІТЕРАТОРА (Рекурсивний перебір)");
+            // 3. ТЕСТ ІТЕРАТОРА
+            Console.WriteLine("\n=== ТЕСТ ІТЕРАТОРА (Обхід дерева) ===");
             int count = 0;
             foreach (var node in table)
             {
                 count++;
                 Console.WriteLine($"{count}. Знайдено вузол: {node.GetType().Name}");
             }
+
+            // 4. ТЕСТ UNDO ДЛЯ КОМАНДИ
+            Console.WriteLine("\n=== ТЕСТ UNDO (Скасування класу таблиці) ===");
+            invoker.Undo();
+            Console.WriteLine("Після Undo (клас має зникнути):");
+            Console.WriteLine(table.Render().Substring(0, 50) + "..."); // Виведемо лише початок для перевірки
 
             Console.WriteLine("\n[ФІНАЛЬНИЙ HTML]:");
             Console.WriteLine(result);

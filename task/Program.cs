@@ -5,6 +5,22 @@ using System.Text;
 
 namespace CompositePattern
 {
+    // --- ПАТЕРН СТЕЙТ (STATE) ---
+    public interface INodeState
+    {
+        string Render(LightElementNode node, Func<string> defaultRender);
+    }
+
+    public class VisibleState : INodeState
+    {
+        public string Render(LightElementNode node, Func<string> defaultRender) => defaultRender();
+    }
+
+    public class HiddenState : INodeState
+    {
+        public string Render(LightElementNode node, Func<string> defaultRender) => "";
+    }
+
     public abstract class LightNode
     {
         public string Render()
@@ -44,6 +60,9 @@ namespace CompositePattern
         private readonly List<string> _cssClasses = new List<string>();
         private readonly List<LightNode> _children = new List<LightNode>();
 
+        // НОВЕ: Поле для стану
+        private INodeState _state = new VisibleState();
+
         public LightElementNode(string tagName, string displayType, bool isSelfClosing)
         {
             _tagName = tagName;
@@ -51,11 +70,11 @@ namespace CompositePattern
             _isSelfClosing = isSelfClosing;
         }
 
+        // НОВЕ: Метод для зміни стану
+        public void SetState(INodeState state) => _state = state;
+
         public void AddClass(string className) => _cssClasses.Add(className);
-
-        // --- НОВЕ ДЛЯ КОМАНДИ: Метод для видалення класу ---
         public void RemoveClass(string className) => _cssClasses.Remove(className);
-
         public void AddChild(LightNode node) => _children.Add(node);
 
         public IEnumerator<LightNode> GetEnumerator()
@@ -84,23 +103,27 @@ namespace CompositePattern
 
         protected override string GetHTML()
         {
-            StringBuilder sb = new StringBuilder();
-            string classes = _cssClasses.Count > 0 ? $" class=\"{string.Join(" ", _cssClasses)}\"" : "";
-
-            sb.Append($"<{_tagName}{classes}");
-
-            if (_isSelfClosing)
+            // НОВЕ: Тепер рендеринг залежить від стану
+            return _state.Render(this, () =>
             {
-                sb.Append(" />");
-            }
-            else
-            {
-                sb.Append(">");
-                sb.Append(InnerHTML());
-                sb.Append($"</{_tagName}>");
-            }
+                StringBuilder sb = new StringBuilder();
+                string classes = _cssClasses.Count > 0 ? $" class=\"{string.Join(" ", _cssClasses)}\"" : "";
 
-            return sb.ToString();
+                sb.Append($"<{_tagName}{classes}");
+
+                if (_isSelfClosing)
+                {
+                    sb.Append(" />");
+                }
+                else
+                {
+                    sb.Append(">");
+                    sb.Append(InnerHTML());
+                    sb.Append($"</{_tagName}>");
+                }
+
+                return sb.ToString();
+            });
         }
 
         protected override void OnBeforeRender()
@@ -109,24 +132,12 @@ namespace CompositePattern
         }
     }
 
-    // --- ПАТЕРН: КОМАНДА ---
-    public interface ICommand
-    {
-        void Execute();
-        void Undo();
-    }
-
+    public interface ICommand { void Execute(); void Undo(); }
     public class AddClassCommand : ICommand
     {
         private readonly LightElementNode _node;
         private readonly string _className;
-
-        public AddClassCommand(LightElementNode node, string className)
-        {
-            _node = node;
-            _className = className;
-        }
-
+        public AddClassCommand(LightElementNode node, string className) { _node = node; _className = className; }
         public void Execute() => _node.AddClass(_className);
         public void Undo() => _node.RemoveClass(_className);
     }
@@ -134,17 +145,8 @@ namespace CompositePattern
     public class CommandInvoker
     {
         private readonly Stack<ICommand> _commands = new Stack<ICommand>();
-
-        public void Execute(ICommand command)
-        {
-            command.Execute();
-            _commands.Push(command);
-        }
-
-        public void Undo()
-        {
-            if (_commands.Count > 0) _commands.Pop().Undo();
-        }
+        public void Execute(ICommand command) { command.Execute(); _commands.Push(command); }
+        public void Undo() { if (_commands.Count > 0) _commands.Pop().Undo(); }
     }
 
     class Program
@@ -153,11 +155,10 @@ namespace CompositePattern
         {
             Console.OutputEncoding = Encoding.UTF8;
 
-            // Створення структури (Твій початковий варіант)
+            // --- Твій стандартний Main ---
             LightElementNode table = new LightElementNode("table", "block", false);
             CommandInvoker invoker = new CommandInvoker();
 
-            // 1. ТЕСТ КОМАНДИ
             Console.WriteLine("=== ТЕСТ ПАТЕРНУ КОМАНДА ===");
             var cmd = new AddClassCommand(table, "table-dark");
             invoker.Execute(cmd);
@@ -173,11 +174,9 @@ namespace CompositePattern
             tr.AddChild(th2);
             table.AddChild(tr);
 
-            // 2. ТЕСТ ШАБЛОННОГО МЕТОДУ
             Console.WriteLine("\n=== ТЕСТ ШАБЛОННОГО МЕТОДУ (Рендеринг з хуками) ===");
             string result = table.Render();
 
-            // 3. ТЕСТ ІТЕРАТОРА
             Console.WriteLine("\n=== ТЕСТ ІТЕРАТОРА (Обхід дерева) ===");
             int count = 0;
             foreach (var node in table)
@@ -186,14 +185,20 @@ namespace CompositePattern
                 Console.WriteLine($"{count}. Знайдено вузол: {node.GetType().Name}");
             }
 
-            // 4. ТЕСТ UNDO ДЛЯ КОМАНДИ
             Console.WriteLine("\n=== ТЕСТ UNDO (Скасування класу таблиці) ===");
             invoker.Undo();
             Console.WriteLine("Після Undo (клас має зникнути):");
-            Console.WriteLine(table.Render().Substring(0, 50) + "..."); // Виведемо лише початок для перевірки
+            Console.WriteLine(table.Render().Substring(0, 50) + "...");
 
-            Console.WriteLine("\n[ФІНАЛЬНИЙ HTML]:");
-            Console.WriteLine(result);
+            // --- НОВЕ: Тест патерну СТАН (додаємо в кінець твого Main) ---
+            Console.WriteLine("\n=== ТЕСТ ПАТЕРНУ СТАН ===");
+            Console.WriteLine("Приховуємо таблицю...");
+            table.SetState(new HiddenState());
+            Console.WriteLine("Результат рендеру прихованої таблиці: '" + table.Render() + "'");
+
+            Console.WriteLine("\nПовертаємо видимість...");
+            table.SetState(new VisibleState());
+            Console.WriteLine(table.Render());
         }
     }
 }

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections; 
 using System.Collections.Generic;
 using System.Text;
 
@@ -8,14 +9,14 @@ namespace CompositePattern
     {
         public string Render()
         {
-            OnBeforeRender(); 
-            string html = GetHTML(); 
-            OnAfterRender();  
+            OnBeforeRender();
+            string html = GetHTML();
+            OnAfterRender();
             return html;
         }
 
         protected abstract string GetHTML();
-        public abstract string InnerHTML(); 
+        public abstract string InnerHTML();
 
         protected virtual void OnBeforeRender() { }
         protected virtual void OnAfterRender() { }
@@ -35,7 +36,7 @@ namespace CompositePattern
         }
     }
 
-    public class LightElementNode : LightNode
+    public class LightElementNode : LightNode, IEnumerable<LightNode>
     {
         private readonly string _tagName;
         private readonly string _displayType;
@@ -52,6 +53,24 @@ namespace CompositePattern
 
         public void AddClass(string className) => _cssClasses.Add(className);
         public void AddChild(LightNode node) => _children.Add(node);
+
+        public IEnumerator<LightNode> GetEnumerator()
+        {
+            foreach (var child in _children)
+            {
+                yield return child;
+
+                if (child is LightElementNode element)
+                {
+                    foreach (var grandchild in element)
+                    {
+                        yield return grandchild;
+                    }
+                }
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
         public override string InnerHTML()
         {
@@ -103,12 +122,23 @@ namespace CompositePattern
             LightElementNode th1 = new LightElementNode("th", "inline", false);
             th1.AddChild(new LightTextNode("Ім'я"));
 
+            LightElementNode th2 = new LightElementNode("th", "inline", false);
+            th2.AddChild(new LightTextNode("Роль"));
+
             tr.AddChild(th1);
+            tr.AddChild(th2);
             table.AddChild(tr);
 
-            Console.WriteLine("Тест Шаблонного Методу");
-
+            Console.WriteLine("ТЕСТ ШАБЛОННОГО МЕТОДУ");
             string result = table.Render();
+
+            Console.WriteLine("\nТЕСТ ІТЕРАТОРА (Рекурсивний перебір)");
+            int count = 0;
+            foreach (var node in table)
+            {
+                count++;
+                Console.WriteLine($"{count}. Знайдено вузол: {node.GetType().Name}");
+            }
 
             Console.WriteLine("\n[ФІНАЛЬНИЙ HTML]:");
             Console.WriteLine(result);
